@@ -6,6 +6,8 @@ export type View =
   | { name: "settings" }
   | { name: "workout"; habitId?: string }
   | { name: "exercise"; id: string }
+  | { name: "mobility"; habitId?: string }
+  | { name: "stretch"; id: string; habitId?: string }
   | { name: "transform" }
   | { name: "fuel" };
 

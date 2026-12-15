@@ -1,4 +1,4 @@
-import type { Archetype, Difficulty, Exercise, Goal, HabitCategory } from "./types";
+import type { Archetype, Difficulty, Exercise, Goal, HabitCategory, MobilityRoutine, Stretch } from "./types";
 
 export const GOALS: { id: Goal; title: string; detail: string }[] = [
   { id: "strength", title: "Strength", detail: "Heavier main lifts and more muscle." },
@@ -484,6 +484,190 @@ export const STARTER_EXERCISES: Exercise[] = [
 ].map(([id, name, muscle, equipment]) => ({ id, name, muscle, equipment }));
 
 export const MUSCLES = ["Chest", "Back", "Shoulders", "Arms", "Legs", "Core", "Conditioning", "Full body"];
+
+export const STRETCH_AREAS = ["Spine", "Hips", "Legs", "Shoulders", "Chest", "Neck", "Ankles", "Full body"];
+
+export const STARTER_STRETCHES: Stretch[] = [
+  {
+    id: "cat-cow",
+    name: "Cat-Cow",
+    area: "Spine",
+    cue: "Start on hands and knees. Round your spine up toward the ceiling, then slowly drop the belly and lift the chest. Keep the movement smooth and match it to your breath.",
+    defaultSeconds: 40,
+    perSide: false,
+  },
+  {
+    id: "childs-pose",
+    name: "Child's Pose",
+    area: "Hips",
+    cue: "Sit your hips back toward your heels and reach your arms forward. Let the chest sink and breathe into the back of your ribs.",
+    defaultSeconds: 45,
+    perSide: false,
+  },
+  {
+    id: "worlds-greatest",
+    name: "World's Greatest Stretch",
+    area: "Full body",
+    cue: "Step into a long lunge and plant the inside hand. Rotate the other arm toward the ceiling, then bring the elbow toward the front ankle. Drop the back knee if you want the easier version.",
+    defaultSeconds: 30,
+    perSide: true,
+  },
+  {
+    id: "hip-9090",
+    name: "90/90 Hip Switch",
+    area: "Hips",
+    cue: "Sit with both knees bent near 90 degrees, one in front of you and one out to the side. Stay tall through the chest while you hold, then the timer will have you switch legs.",
+    defaultSeconds: 30,
+    perSide: true,
+  },
+  {
+    id: "hip-flexor",
+    name: "Half-Kneeling Hip Flexor",
+    area: "Hips",
+    cue: "Half-kneel with the back knee under the hip and gently tuck your pelvis. Shift forward until the front of the back hip stretches, without arching the lower back.",
+    defaultSeconds: 40,
+    perSide: true,
+  },
+  {
+    id: "figure-4",
+    name: "Figure-4 / Pigeon",
+    area: "Hips",
+    cue: "Lie on your back and cross one ankle over the opposite thigh, then draw that thigh in. If the hip feels easy, use a supported pigeon instead: front shin across, back leg long, hips square.",
+    defaultSeconds: 40,
+    perSide: true,
+  },
+  {
+    id: "hamstring",
+    name: "Hamstring Stretch",
+    area: "Legs",
+    cue: "Lie on your back and hold behind one thigh. Straighten that knee until the back of the leg stretches, and keep the other leg comfortable.",
+    defaultSeconds: 40,
+    perSide: true,
+  },
+  {
+    id: "deep-squat",
+    name: "Deep Squat Hold",
+    area: "Hips",
+    cue: "Sink into a deep squat with heels down if you can, knees tracking over the toes. Hold there and use your elbows to gently press the knees apart.",
+    defaultSeconds: 40,
+    perSide: false,
+  },
+  {
+    id: "open-book",
+    name: "Thoracic Open Book",
+    area: "Spine",
+    cue: "Lie on your side with knees stacked and both arms reaching forward. Open the top arm across the chest and follow the hand with your eyes. Keep the knees together.",
+    defaultSeconds: 30,
+    perSide: true,
+  },
+  {
+    id: "thread-needle",
+    name: "Thread the Needle",
+    area: "Spine",
+    cue: "From hands and knees, slide one arm under the other until that shoulder and the side of your head rest on the floor. Breathe there, then switch.",
+    defaultSeconds: 30,
+    perSide: true,
+  },
+  {
+    id: "doorway-chest",
+    name: "Doorway Chest Stretch",
+    area: "Chest",
+    cue: "Set both forearms on a door frame around shoulder height and step through gently until the front of the chest stretches. Keep the ribs down instead of arching.",
+    defaultSeconds: 30,
+    perSide: false,
+  },
+  {
+    id: "cross-body-shoulder",
+    name: "Cross-Body Shoulder Stretch",
+    area: "Shoulders",
+    cue: "Bring one arm across the chest and use the other hand to draw it closer. Keep that shoulder down, away from the ear.",
+    defaultSeconds: 30,
+    perSide: true,
+  },
+  {
+    id: "neck-side",
+    name: "Neck Side Stretch",
+    area: "Neck",
+    cue: "Sit tall and tilt one ear toward the same shoulder until the opposite side of the neck stretches. Don't pull on the head, and keep the opposite shoulder heavy.",
+    defaultSeconds: 20,
+    perSide: true,
+  },
+  {
+    id: "calf",
+    name: "Calf Stretch",
+    area: "Legs",
+    cue: "Step one foot back, heel down, and lean toward a wall until the back calf stretches. Keep the back knee straight. A slight bend shifts the stretch lower.",
+    defaultSeconds: 30,
+    perSide: true,
+  },
+  {
+    id: "ankle-rocks",
+    name: "Ankle Rocks",
+    area: "Ankles",
+    cue: "Half-kneel and rock the front knee forward over the toes, then back. Keep the heel down as long as you can and stay in a comfortable range.",
+    defaultSeconds: 30,
+    perSide: true,
+  },
+  {
+    id: "couch",
+    name: "Couch Stretch",
+    area: "Hips",
+    cue: "Kneel with the back shin up against a couch or wall and the front foot planted. Tuck the pelvis and gently squeeze the back glute until the front of that thigh stretches.",
+    defaultSeconds: 40,
+    perSide: true,
+  },
+];
+
+export const STARTER_ROUTINES: MobilityRoutine[] = [
+  {
+    id: "routine-morning",
+    name: "Morning 10-min Mobility",
+    blurb: "A full-body reset. About ten minutes once the short rests are included.",
+    stretches: [
+      { stretchId: "cat-cow", seconds: 40, sides: 1 },
+      { stretchId: "childs-pose", seconds: 40, sides: 1 },
+      { stretchId: "worlds-greatest", seconds: 25, sides: 2 },
+      { stretchId: "hip-9090", seconds: 25, sides: 2 },
+      { stretchId: "hip-flexor", seconds: 30, sides: 2 },
+      { stretchId: "hamstring", seconds: 30, sides: 2 },
+      { stretchId: "calf", seconds: 25, sides: 2 },
+      { stretchId: "deep-squat", seconds: 35, sides: 1 },
+      { stretchId: "open-book", seconds: 25, sides: 2 },
+      { stretchId: "doorway-chest", seconds: 30, sides: 1 },
+      { stretchId: "neck-side", seconds: 20, sides: 2 },
+    ],
+  },
+  {
+    id: "routine-hips",
+    name: "Hips & Lower Back",
+    blurb: "Hips, hip flexors, hamstrings, and an easy position for the low back.",
+    stretches: [
+      { stretchId: "cat-cow", seconds: 40, sides: 1 },
+      { stretchId: "childs-pose", seconds: 45, sides: 1 },
+      { stretchId: "hip-9090", seconds: 30, sides: 2 },
+      { stretchId: "hip-flexor", seconds: 40, sides: 2 },
+      { stretchId: "figure-4", seconds: 40, sides: 2 },
+      { stretchId: "hamstring", seconds: 35, sides: 2 },
+      { stretchId: "couch", seconds: 35, sides: 2 },
+      { stretchId: "deep-squat", seconds: 40, sides: 1 },
+    ],
+  },
+  {
+    id: "routine-upper",
+    name: "Upper Body & Posture",
+    blurb: "Mid-back, chest, shoulders, and neck after sitting or pressing.",
+    stretches: [
+      { stretchId: "cat-cow", seconds: 30, sides: 1 },
+      { stretchId: "open-book", seconds: 30, sides: 2 },
+      { stretchId: "thread-needle", seconds: 30, sides: 2 },
+      { stretchId: "worlds-greatest", seconds: 20, sides: 2 },
+      { stretchId: "doorway-chest", seconds: 40, sides: 1 },
+      { stretchId: "cross-body-shoulder", seconds: 30, sides: 2 },
+      { stretchId: "neck-side", seconds: 20, sides: 2 },
+      { stretchId: "childs-pose", seconds: 40, sides: 1 },
+    ],
+  },
+];
 
 export const MOODS: { value: 1 | 2 | 3 | 4 | 5; label: string; glyph: string }[] = [
   { value: 1, label: "Drained", glyph: "◌" },

@@ -12,7 +12,7 @@ interface TimerSave {
   running: boolean;
 }
 
-export function Tools({ onWorkout }: { onWorkout: () => void }) {
+export function Tools({ onWorkout, onMobility }: { onWorkout: () => void; onMobility: () => void }) {
   const { state, dispatch, today } = useApp();
   const [mode, setMode] = useState<"focus" | "break">("focus");
   const [left, setLeft] = useState(FOCUS);
@@ -139,6 +139,13 @@ export function Tools({ onWorkout }: { onWorkout: () => void }) {
         <p className="muted">Add exercises, log weight and reps, and let the session finish today's training quest.</p>
         <button type="button" className="btn" data-testid="open-workout" onClick={onWorkout}>
           Open logger
+        </button>
+      </section>
+      <section className="card">
+        <h2>Mobility</h2>
+        <p className="muted">Pick stretches, hold them on a timer, and finish today's mobility quest.</p>
+        <button type="button" className="btn" data-testid="open-mobility" onClick={onMobility}>
+          Open mobility
         </button>
       </section>
     </div>

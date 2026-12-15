@@ -26,6 +26,9 @@ export default defineConfig({
         ],
       },
       workbox: {
+        skipWaiting: true,
+        clientsClaim: true,
+        cleanupOutdatedCaches: true,
         navigateFallback: "/forge-66/index.html",
         globPatterns: ["**/*.{js,css,html,svg,png,ico,woff2,webmanifest}"],
       },

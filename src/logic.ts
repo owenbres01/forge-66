@@ -1,4 +1,4 @@
-import { ACHIEVEMENTS, QUOTES, SPLITS, STARTER_EXERCISES, TRAINING, stageCatalog } from "./data";
+import { ACHIEVEMENTS, QUOTES, SPLITS, STARTER_EXERCISES, STARTER_ROUTINES, STARTER_STRETCHES, TRAINING, stageCatalog } from "./data";
 import { addDays, daysBetween, uid, weekDates, weekday, weekdayName, weekStart } from "./dates";
 import type {
   AppState,
@@ -10,9 +10,13 @@ import type {
   Exercise,
   Frequency,
   Habit,
+  MobilityRoutine,
+  MobilitySession,
+  MobilityStretchLog,
   Notice,
   Profile,
   StageDef,
+  Stretch,
   TaskState,
   Unit,
   WorkoutSession,
@@ -605,6 +609,206 @@ export function lastWorkout(workouts: WorkoutSession[]): WorkoutSession | null {
   return [...finished].sort((a, b) => a.finishedAt.localeCompare(b.finishedAt)).at(-1) ?? null;
 }
 
+export const SWITCH_SIDE_SECONDS = 4;
+
+export interface PlanStretch {
+  stretchId: string;
+  name: string;
+  cue: string;
+  seconds: number;
+  sides: number;
+  perSide: boolean;
+}
+
+export interface TimerStep {
+  kind: "hold" | "switch" | "rest";
+  stretchId: string;
+  name: string;
+  cue: string;
+  seconds: number;
+  label: string;
+}
+
+export interface StretchLog {
+  date: string;
+  sessionId: string;
+  sessionName: string;
+  seconds: number;
+  sides: number;
+  perSide: boolean;
+}
+
+function clampInt(value: number, min: number, max: number, fallback: number): number {
+  if (!Number.isFinite(value)) return fallback;
+  return Math.max(min, Math.min(max, Math.round(value)));
+}
+
+function normalizeLoggedStretch(item: MobilityStretchLog): MobilityStretchLog {
+  return {
+    stretchId: item.stretchId,
+    name: item.name.trim(),
+    seconds: clampInt(item.seconds, 5, 300, 30),
+    sides: clampInt(item.sides, 1, 6, 1),
+    perSide: Boolean(item.perSide),
+  };
+}
+
+function normalizeRoutine(routine: MobilityRoutine): MobilityRoutine | null {
+  const name = routine.name.trim();
+  if (!name) return null;
+  const stretches = routine.stretches
+    .filter((item) => item.stretchId)
+    .map((item) => ({
+      stretchId: item.stretchId,
+      seconds: clampInt(item.seconds, 5, 300, 30),
+      sides: clampInt(item.sides, 1, 6, 1),
+    }));
+  if (!stretches.length) return null;
+  return { id: routine.id, name, blurb: routine.blurb.trim(), stretches };
+}
+
+export function isMobilityQuest(habit: Habit): boolean {
+  return /mobility/i.test(habit.name);
+}
+
+export function openMobilityQuest(state: AppState, today: string): Habit | null {
+  const row = tasksForDate(state, today).find((item) => isMobilityQuest(item.habit) && item.task.status === "todo");
+  return row?.habit ?? null;
+}
+
+export function lastMobilitySession(sessions: MobilitySession[]): MobilitySession | null {
+  const finished = sessions.filter((session) => session.finishedAt);
+  if (!finished.length) return null;
+  return [...finished].sort((a, b) => a.finishedAt.localeCompare(b.finishedAt)).at(-1) ?? null;
+}
+
+export function stretchHistory(sessions: MobilitySession[], stretchId: string): StretchLog[] {
+  const rows: (StretchLog & { at: string })[] = [];
+  for (const session of sessions) {
+    const stretch = session.stretches.find((item) => item.stretchId === stretchId);
+    if (!stretch || stretch.seconds <= 0) continue;
+    rows.push({
+      date: session.date,
+      at: session.finishedAt,
+      sessionId: session.id,
+      sessionName: session.name,
+      seconds: stretch.seconds,
+      sides: stretch.sides,
+      perSide: stretch.perSide,
+    });
+  }
+  rows.sort((a, b) => a.at.localeCompare(b.at));
+  return rows.map(({ at: _at, ...row }) => row);
+}
+
+export function buildMobilityPlan(items: PlanStretch[], restSeconds: number): TimerStep[] {
+  const rest = clampInt(restSeconds, 0, 60, 8);
+  const usable = items.filter((item) => item.name.trim() && item.seconds > 0);
+  const steps: TimerStep[] = [];
+  usable.forEach((item, itemIndex) => {
+    const seconds = clampInt(item.seconds, 5, 300, 30);
+    const count = clampInt(item.sides, 1, 6, 1);
+    for (let side = 0; side < count; side += 1) {
+      if (side > 0 && item.perSide) {
+        steps.push({
+          kind: "switch",
+          stretchId: item.stretchId,
+          name: item.name,
+          cue: "Set up the other side.",
+          seconds: SWITCH_SIDE_SECONDS,
+          label: "Switch sides",
+        });
+      } else if (side > 0 && rest > 0) {
+        steps.push({
+          kind: "rest",
+          stretchId: item.stretchId,
+          name: item.name,
+          cue: "",
+          seconds: rest,
+          label: "Next round",
+        });
+      }
+      const label = item.perSide && count > 1 ? `Side ${side + 1}` : count > 1 ? `Round ${side + 1}` : "Hold";
+      steps.push({
+        kind: "hold",
+        stretchId: item.stretchId,
+        name: item.name,
+        cue: item.cue,
+        seconds,
+        label,
+      });
+    }
+    if (itemIndex < usable.length - 1 && rest > 0) {
+      const upcoming = usable[itemIndex + 1];
+      steps.push({
+        kind: "rest",
+        stretchId: upcoming.stretchId,
+        name: upcoming.name,
+        cue: "",
+        seconds: rest,
+        label: "Next stretch",
+      });
+    }
+  });
+  return steps;
+}
+
+export function routinePlanStretches(routine: MobilityRoutine, stretches: Stretch[]): PlanStretch[] {
+  const rows: PlanStretch[] = [];
+  for (const item of routine.stretches) {
+    const stretch = stretches.find((entry) => entry.id === item.stretchId);
+    if (!stretch) continue;
+    rows.push({
+      stretchId: stretch.id,
+      name: stretch.name,
+      cue: stretch.cue,
+      seconds: item.seconds,
+      sides: item.sides,
+      perSide: stretch.perSide,
+    });
+  }
+  return rows;
+}
+
+function cloneStretches(): Stretch[] {
+  return STARTER_STRETCHES.map((stretch) => ({ ...stretch }));
+}
+
+function cloneRoutines(): MobilityRoutine[] {
+  return STARTER_ROUTINES.map((routine) => ({
+    ...routine,
+    stretches: routine.stretches.map((item) => ({ ...item })),
+  }));
+}
+
+function isLoadableState(value: unknown): value is Record<string, unknown> & { version: 1 | 2 } {
+  if (!value || typeof value !== "object") return false;
+  const state = value as { version?: unknown; habits?: unknown; workouts?: unknown; xp?: unknown; days?: unknown };
+  if (state.version !== 1 && state.version !== 2) return false;
+  return Array.isArray(state.habits) && Array.isArray(state.workouts) && typeof state.xp === "number" && !!state.days && typeof state.days === "object";
+}
+
+export function migrateState(value: unknown): AppState | null {
+  if (!isLoadableState(value)) return null;
+  const raw = value as {
+    version: 1 | 2;
+    stretches?: Stretch[];
+    mobilitySessions?: MobilitySession[];
+    routines?: MobilityRoutine[];
+    mobilityRestSeconds?: unknown;
+  };
+  const legacy = raw.version !== 2;
+  const rest = typeof raw.mobilityRestSeconds === "number" ? clampInt(raw.mobilityRestSeconds, 0, 60, 8) : 8;
+  return {
+    ...(value as unknown as AppState),
+    version: 2,
+    stretches: !legacy && Array.isArray(raw.stretches) ? raw.stretches : cloneStretches(),
+    mobilitySessions: Array.isArray(raw.mobilitySessions) ? raw.mobilitySessions : [],
+    routines: !legacy && Array.isArray(raw.routines) ? raw.routines : cloneRoutines(),
+    mobilityRestSeconds: rest,
+  };
+}
+
 function detectsPr(previous: WorkoutSession[], session: WorkoutSession): boolean {
   for (const exercise of session.exercises) {
     const doneSets = exercise.sets.filter((set) => set.done && set.reps > 0 && set.weight > 0);
@@ -748,7 +952,7 @@ function beginCycle(
       lastResolvedDate: addDays(today, -1),
     },
     archives: archived ? [...state.archives, archived] : state.archives,
-    notice: options.notice === undefined ? { title: "New cycle", body: "Day 1 starts today. Power level, logged workouts, and photos stay." } : options.notice,
+    notice: options.notice === undefined ? { title: "New cycle", body: "Day 1 starts today. Power level, logged workouts, mobility sessions, and photos stay." } : options.notice,
     pendingCelebration: null,
   };
   return {
@@ -931,7 +1135,7 @@ function after(prev: AppState, draft: AppState, today: string): AppState {
 
 export function initialState(): AppState {
   return {
-    version: 1,
+    version: 2,
     onboarded: false,
     profile: null,
     program: null,
@@ -943,6 +1147,10 @@ export function initialState(): AppState {
     achievements: {},
     exercises: STARTER_EXERCISES.map((exercise) => ({ ...exercise })),
     workouts: [],
+    stretches: cloneStretches(),
+    mobilitySessions: [],
+    routines: cloneRoutines(),
+    mobilityRestSeconds: 8,
     focusDate: "",
     focusCount: 0,
     motivationDate: null,
@@ -973,6 +1181,11 @@ export type Action =
   | { type: "ADD_EXERCISE"; today: string; exercise: Exercise }
   | { type: "FINISH_WORKOUT"; today: string; session: WorkoutSession; habitId?: string }
   | { type: "DELETE_WORKOUT"; today: string; id: string }
+  | { type: "ADD_STRETCH"; today: string; stretch: Stretch }
+  | { type: "FINISH_MOBILITY"; today: string; session: MobilitySession; habitId?: string }
+  | { type: "DELETE_MOBILITY"; today: string; id: string }
+  | { type: "UPDATE_ROUTINE"; today: string; routine: MobilityRoutine }
+  | { type: "SET_MOBILITY_REST"; today: string; seconds: number }
   | { type: "RESTART"; today: string; reason: ArchiveReason; regenerate?: boolean; archetype?: Archetype }
   | { type: "IMPORT"; today: string; state: AppState };
 
@@ -1020,13 +1233,11 @@ function mutateTask(state: AppState, today: string, habitId: string, desired: "d
 }
 
 export function isAppState(value: unknown): value is AppState {
-  if (!value || typeof value !== "object") return false;
-  const state = value as AppState;
-  return state.version === 1 && Array.isArray(state.habits) && Array.isArray(state.workouts) && typeof state.xp === "number" && !!state.days;
+  return migrateState(value) !== null;
 }
 
 export function reduce(state: AppState, action: Action): AppState {
-  if (action.type === "IMPORT") return isAppState(action.state) ? action.state : state;
+  if (action.type === "IMPORT") return migrateState(action.state) ?? state;
   if (action.type === "DISMISS_CELEBRATION") {
     return {
       ...state,
@@ -1079,6 +1290,8 @@ export function reduce(state: AppState, action: Action): AppState {
         celebratedStage: stagesFor(profile.archetype)[0].id,
         motivationDate: null,
         exercises: state.exercises.length ? state.exercises : STARTER_EXERCISES.map((exercise) => ({ ...exercise })),
+        stretches: state.stretches.length ? state.stretches : cloneStretches(),
+        routines: state.routines.length ? state.routines : cloneRoutines(),
       };
       break;
     }
@@ -1146,6 +1359,45 @@ export function reduce(state: AppState, action: Action): AppState {
     }
     case "DELETE_WORKOUT":
       draft = { ...state, workouts: state.workouts.filter((session) => session.id !== action.id) };
+      break;
+    case "ADD_STRETCH": {
+      const name = action.stretch.name.trim();
+      if (!name) return state;
+      const exists = state.stretches.some((stretch) => stretch.name.toLowerCase() === name.toLowerCase());
+      if (exists) return state;
+      const stretch: Stretch = {
+        ...action.stretch,
+        name,
+        area: action.stretch.area.trim() || "Full body",
+        cue: action.stretch.cue.trim(),
+        defaultSeconds: clampInt(action.stretch.defaultSeconds, 5, 300, 30),
+        perSide: Boolean(action.stretch.perSide),
+        custom: true,
+      };
+      draft = { ...state, stretches: [...state.stretches, stretch] };
+      break;
+    }
+    case "FINISH_MOBILITY": {
+      const stretches = action.session.stretches
+        .filter((item) => item.seconds > 0 && item.name.trim())
+        .map((item) => normalizeLoggedStretch(item));
+      if (!stretches.length) return state;
+      const session: MobilitySession = { ...action.session, name: action.session.name.trim() || "Mobility", stretches };
+      draft = { ...state, mobilitySessions: [...state.mobilitySessions, session] };
+      if (action.habitId) draft = mutateTask(draft, action.today, action.habitId, "done");
+      break;
+    }
+    case "DELETE_MOBILITY":
+      draft = { ...state, mobilitySessions: state.mobilitySessions.filter((session) => session.id !== action.id) };
+      break;
+    case "UPDATE_ROUTINE": {
+      const routine = normalizeRoutine(action.routine);
+      if (!routine || !state.routines.some((item) => item.id === routine.id)) return state;
+      draft = { ...state, routines: state.routines.map((item) => (item.id === routine.id ? routine : item)) };
+      break;
+    }
+    case "SET_MOBILITY_REST":
+      draft = { ...state, mobilityRestSeconds: clampInt(action.seconds, 0, 60, 8) };
       break;
     case "RESTART":
       draft = beginCycle(state, action.today, action.reason, {

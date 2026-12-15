@@ -9,6 +9,7 @@ import { Settings } from "./screens/Settings";
 import { Stats } from "./screens/Stats";
 import { Tools } from "./screens/Tools";
 import { FuelGuide, Transform } from "./screens/Transform";
+import { MobilityScreen, StretchScreen } from "./screens/Mobility";
 import { ExerciseScreen, WorkoutScreen } from "./screens/Workout";
 import { useApp } from "./store";
 import type { MainTab, View } from "./view";
@@ -28,21 +29,35 @@ function Shell() {
   if (!profile || !program) return null;
 
   const tab: MainTab =
-    view.name === "workout" || view.name === "exercise" ? "tools" : view.name === "transform" ? "stats" : view.name === "fuel" ? "settings" : view.name;
+    view.name === "workout" || view.name === "exercise" || view.name === "mobility" || view.name === "stretch" ? "tools" : view.name === "transform" ? "stats" : view.name === "fuel" ? "settings" : view.name;
   const stage = currentStage(state, today);
 
   return (
     <div className={`app theme-${profile.archetype}`} data-stage={stage.tone} data-testid="app-ready">
       <main>
-        {view.name === "home" && <Home onLog={(habitId) => setView({ name: "workout", habitId })} onTransform={() => setView({ name: "transform" })} />}
+        {view.name === "home" && (
+          <Home
+            onLog={(habitId) => setView({ name: "workout", habitId })}
+            onMobility={(habitId) => setView({ name: "mobility", habitId })}
+            onTransform={() => setView({ name: "transform" })}
+          />
+        )}
         {view.name === "stats" && <Stats onTransform={() => setView({ name: "transform" })} />}
         {view.name === "journal" && <Journal />}
-        {view.name === "tools" && <Tools onWorkout={() => setView({ name: "workout" })} />}
+        {view.name === "tools" && <Tools onWorkout={() => setView({ name: "workout" })} onMobility={() => setView({ name: "mobility" })} />}
         {view.name === "settings" && <Settings onFuel={() => setView({ name: "fuel" })} onTransform={() => setView({ name: "transform" })} />}
         {view.name === "workout" && (
           <WorkoutScreen habitId={view.habitId} onBack={() => setView({ name: "home" })} onOpenExercise={(id) => setView({ name: "exercise", id })} />
         )}
         {view.name === "exercise" && <ExerciseScreen id={view.id} onBack={() => setView({ name: "workout" })} />}
+        {view.name === "mobility" && (
+          <MobilityScreen
+            habitId={view.habitId}
+            onBack={() => setView(view.habitId ? { name: "home" } : { name: "tools" })}
+            onOpenStretch={(id) => setView({ name: "stretch", id, habitId: view.habitId })}
+          />
+        )}
+        {view.name === "stretch" && <StretchScreen id={view.id} onBack={() => setView({ name: "mobility", habitId: view.habitId })} />}
         {view.name === "transform" && <Transform onBack={() => setView({ name: "stats" })} />}
         {view.name === "fuel" && <FuelGuide onBack={() => setView({ name: "settings" })} />}
       </main>

@@ -73,6 +73,46 @@ export interface Exercise {
   custom?: boolean;
 }
 
+export interface Stretch {
+  id: string;
+  name: string;
+  area: string;
+  cue: string;
+  defaultSeconds: number;
+  perSide: boolean;
+  custom?: boolean;
+}
+
+export interface RoutineStretch {
+  stretchId: string;
+  seconds: number;
+  sides: number;
+}
+
+export interface MobilityRoutine {
+  id: string;
+  name: string;
+  blurb: string;
+  stretches: RoutineStretch[];
+}
+
+export interface MobilityStretchLog {
+  stretchId: string;
+  name: string;
+  seconds: number;
+  sides: number;
+  perSide: boolean;
+}
+
+export interface MobilitySession {
+  id: string;
+  date: string;
+  name: string;
+  stretches: MobilityStretchLog[];
+  habitId?: string;
+  finishedAt: string;
+}
+
 export interface WorkoutSet {
   id: string;
   weight: number;
@@ -122,7 +162,7 @@ export interface Celebration {
 }
 
 export interface AppState {
-  version: 1;
+  version: 2;
   onboarded: boolean;
   profile: Profile | null;
   program: Program | null;
@@ -134,6 +174,11 @@ export interface AppState {
   achievements: Record<string, string>;
   exercises: Exercise[];
   workouts: WorkoutSession[];
+  stretches: Stretch[];
+  mobilitySessions: MobilitySession[];
+  routines: MobilityRoutine[];
+  /** Seconds of rest between stretches in the guided timer. */
+  mobilityRestSeconds: number;
   focusDate: string;
   focusCount: number;
   motivationDate: string | null;
