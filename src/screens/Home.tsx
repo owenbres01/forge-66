@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
 import { DayRing } from "../components";
-import { difficultyLabel, frequencyLabel, formatWeight, habitStreak, levelProgress, powerLabel, programDayNumber, quoteFor, stageProgress, tasksForDate, xpForDifficulty } from "../logic";
+import { difficultyLabel, frequencyLabel, formatWeight, habitStreak, isMobilityQuest, lastMobilitySession, levelProgress, powerLabel, programDayNumber, quoteFor, stageProgress, tasksForDate, xpForDifficulty } from "../logic";
 import { useApp } from "../store";
-import type { Habit, TaskStatus, WorkoutSession } from "../types";
+import type { Habit, MobilitySession, TaskStatus, WorkoutSession } from "../types";
 
 type Filter = "todo" | "done" | "skipped";
 
-export function Home({ onLog, onTransform }: { onLog: (habitId?: string) => void; onTransform: () => void }) {
+export function Home({ onLog, onMobility, onTransform }: { onLog: (habitId?: string) => void; onMobility: (habitId?: string) => void; onTransform: () => void }) {
   const { state, dispatch, media, today } = useApp();
   const [filter, setFilter] = useState<Filter>("todo");
   const [infoId, setInfoId] = useState<string | null>(null);
@@ -106,7 +106,7 @@ export function Home({ onLog, onTransform }: { onLog: (habitId?: string) => void
                 habit={row.habit}
                 status={row.task.status}
                 streak={habitStreak(row.habit, today, state.days, program.startDate)}
-                last={lastLine(row.habit, state.workouts)}
+                last={lastLine(row.habit, state.workouts, state.mobilitySessions)}
                 hard={program.hardMode}
                 onToggle={() => {
                   if (row.task.status === "todo") {
@@ -118,7 +118,7 @@ export function Home({ onLog, onTransform }: { onLog: (habitId?: string) => void
                 }}
                 onSkip={() => dispatch({ type: "SKIP", today, habitId: row.habit.id })}
                 onInfo={() => setInfoId(row.habit.id)}
-                onLog={() => onLog(row.habit.id)}
+                onLog={() => (isMobilityQuest(row.habit) ? onMobility(row.habit.id) : onLog(row.habit.id))}
               />
             ))}
           </div>
@@ -163,6 +163,11 @@ export function Home({ onLog, onTransform }: { onLog: (habitId?: string) => void
               {info.habit.workout && (
                 <button type="button" className="btn ghost" onClick={() => onLog(info.habit.id)}>
                   Log sets
+                </button>
+              )}
+              {isMobilityQuest(info.habit) && (
+                <button type="button" className="btn ghost" onClick={() => onMobility(info.habit.id)}>
+                  Log stretches
                 </button>
               )}
             </div>
@@ -214,7 +219,7 @@ function TaskCard({
       </button>
       {status === "todo" && (
         <div className="task-actions">
-          {habit.workout && (
+          {(habit.workout || isMobilityQuest(habit)) && (
             <button type="button" className="btn small ghost" onClick={onLog}>
               Log
             </button>
@@ -238,7 +243,12 @@ function TaskCard({
   );
 }
 
-function lastLine(habit: Habit, workouts: WorkoutSession[]): string | null {
+function lastLine(habit: Habit, workouts: WorkoutSession[], sessions: MobilitySession[]): string | null {
+  if (isMobilityQuest(habit)) {
+    const session = [...sessions].reverse().find((item) => item.habitId === habit.id || item.name === habit.name) ?? lastMobilitySession(sessions.filter((item) => item.habitId === habit.id));
+    if (!session || session.stretches.length === 0) return null;
+    return `Last ${session.stretches.length} stretch${session.stretches.length === 1 ? "" : "es"}`;
+  }
   const session = [...workouts].reverse().find((item) => item.habitId === habit.id || item.name === habit.name);
   if (!session) return null;
   const exercise = session.exercises.find((item) => item.sets.some((set) => set.done && set.reps > 0));

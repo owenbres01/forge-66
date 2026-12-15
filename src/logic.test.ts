@@ -1,16 +1,21 @@
 import { describe, expect, it } from "vitest";
 import { addDays } from "./dates";
 import {
+  buildMobilityPlan,
   convertWeight,
   currentStage,
   exerciseHistory,
   initialState,
   isDue,
   levelForXp,
+  migrateState,
   reduce,
+  stretchHistory,
+  xpForDifficulty,
   xpForLevel,
 } from "./logic";
-import type { Goal, Habit, WorkoutSession } from "./types";
+import { readBackup } from "./storage";
+import type { AppState, Goal, Habit, MobilitySession, WorkoutSession } from "./types";
 
 const today = "2026-12-15";
 
@@ -223,5 +228,164 @@ describe("workouts", () => {
     expect(history.map((item) => item.topWeight)).toEqual([135, 145, 145]);
     expect(convertWeight(100, "kg", "lb")).toBeGreaterThan(220);
     expect(convertWeight(220, "lb", "kg")).toBeGreaterThan(99);
+  });
+});
+
+function legacyBackup(state: AppState): unknown {
+  const copy = JSON.parse(JSON.stringify(state)) as Record<string, unknown>;
+  copy.version = 1;
+  delete copy.stretches;
+  delete copy.mobilitySessions;
+  delete copy.routines;
+  delete copy.mobilityRestSeconds;
+  return copy;
+}
+
+describe("mobility", () => {
+  it("keeps a version 1 backup and seeds the stretch library", () => {
+    const current = start();
+    current.workouts.push({
+      id: "keep-me",
+      date: today,
+      name: "Push",
+      unit: "lb",
+      finishedAt: "2026-12-15T10:00:00.000Z",
+      pr: false,
+      exercises: [],
+    });
+    const legacy = legacyBackup(current);
+    const backup = readBackup({
+      kind: "forge66-backup",
+      exportedAt: "2026-12-15T12:00:00.000Z",
+      state: legacy,
+      media: { stages: {} },
+    });
+    expect(backup?.state.version).toBe(2);
+    expect(backup?.state.xp).toBe(current.xp);
+    expect(backup?.state.habits.map((habit) => habit.id)).toEqual(current.habits.map((habit) => habit.id));
+    expect(backup?.state.workouts.map((session) => session.id)).toEqual(["keep-me"]);
+    expect(backup?.state.exercises.map((exercise) => exercise.id)).toEqual(current.exercises.map((exercise) => exercise.id));
+    expect(backup?.state.stretches.map((stretch) => stretch.name)).toEqual(
+      expect.arrayContaining(["Cat-Cow", "World's Greatest Stretch", "Figure-4 / Pigeon", "Couch Stretch", "Ankle Rocks"]),
+    );
+    expect(backup?.state.routines.map((routine) => routine.name)).toEqual(["Morning 10-min Mobility", "Hips & Lower Back", "Upper Body & Posture"]);
+    expect(backup?.state.mobilitySessions).toEqual([]);
+    expect(backup?.state.mobilityRestSeconds).toBe(8);
+    expect(backup?.media).toEqual({ stages: {} });
+  });
+
+  it("does not overwrite a custom library or an edited routine", () => {
+    let state = start();
+    state = reduce(state, {
+      type: "ADD_STRETCH",
+      today,
+      stretch: {
+        id: "wall-angels",
+        name: "Wall Angels",
+        area: "Shoulders",
+        cue: "Stand against a wall and slide your arms up and down.",
+        defaultSeconds: 30,
+        perSide: false,
+      },
+    });
+    state = reduce(state, {
+      type: "ADD_STRETCH",
+      today,
+      stretch: {
+        id: "wall-angels-2",
+        name: "wall angels",
+        area: "Shoulders",
+        cue: "Duplicate.",
+        defaultSeconds: 20,
+        perSide: false,
+      },
+    });
+    const morning = state.routines[0];
+    state = reduce(state, {
+      type: "UPDATE_ROUTINE",
+      today,
+      routine: { ...morning, name: "Short morning", stretches: morning.stretches.slice(0, 2) },
+    });
+    const migrated = migrateState(state);
+    expect(state.stretches.filter((stretch) => stretch.name === "Wall Angels")).toHaveLength(1);
+    expect(migrated?.stretches.map((stretch) => stretch.id)).toEqual(state.stretches.map((stretch) => stretch.id));
+    expect(migrated?.routines[0].name).toBe("Short morning");
+    expect(migrated?.routines[0].stretches).toHaveLength(2);
+    expect(migrated?.workouts).toEqual(state.workouts);
+  });
+
+  it("completes today's mobility quest once and grants its XP", () => {
+    let state = start();
+    const mobility = habit(state, "Mobility");
+    const xp = xpForDifficulty(mobility.difficulty);
+    const session = (id: string): MobilitySession => ({
+      id,
+      date: today,
+      name: "Morning 10-min Mobility",
+      finishedAt: `2026-12-15T10:0${id === "first" ? "0" : "5"}:00.000Z`,
+      habitId: mobility.id,
+      stretches: [{ stretchId: "cat-cow", name: "Cat-Cow", seconds: 40, sides: 1, perSide: false }],
+    });
+    state = reduce(state, { type: "FINISH_MOBILITY", today, habitId: mobility.id, session: session("first") });
+    expect(state.days[today].tasks[mobility.id].status).toBe("done");
+    expect(state.xp).toBe(xp);
+    state = reduce(state, { type: "FINISH_MOBILITY", today, habitId: mobility.id, session: session("second") });
+    expect(state.xp).toBe(xp);
+    expect(state.mobilitySessions).toHaveLength(2);
+    const history = stretchHistory(state.mobilitySessions, "cat-cow");
+    expect(history.map((row) => row.sessionId)).toEqual(["first", "second"]);
+    expect(history[0]).toMatchObject({ seconds: 40, sides: 1, perSide: false });
+  });
+
+  it("logs a session without XP when no mobility quest is due", () => {
+    let state = start();
+    const mobility = habit(state, "Mobility");
+    state = reduce(state, { type: "COMPLETE", today, habitId: mobility.id });
+    const xp = state.xp;
+    state = reduce(state, {
+      type: "FINISH_MOBILITY",
+      today,
+      session: {
+        id: "later",
+        date: today,
+        name: "Extra",
+        finishedAt: "2026-12-15T18:00:00.000Z",
+        stretches: [{ stretchId: "couch", name: "Couch Stretch", seconds: 40, sides: 2, perSide: true }],
+      },
+    });
+    expect(state.xp).toBe(xp);
+    expect(state.mobilitySessions).toHaveLength(1);
+    expect(stretchHistory(state.mobilitySessions, "couch")[0]).toMatchObject({ seconds: 40, sides: 2, perSide: true });
+  });
+
+  it("builds a per-side countdown with a switch prompt and a trailing rest only between stretches", () => {
+    const plan = buildMobilityPlan(
+      [
+        {
+          stretchId: "worlds-greatest",
+          name: "World's Greatest Stretch",
+          cue: "Lunge and rotate.",
+          seconds: 30,
+          sides: 2,
+          perSide: true,
+        },
+        {
+          stretchId: "cat-cow",
+          name: "Cat-Cow",
+          cue: "Round and arch.",
+          seconds: 40,
+          sides: 1,
+          perSide: false,
+        },
+      ],
+      8,
+    );
+    expect(plan.map((step) => step.kind)).toEqual(["hold", "switch", "hold", "rest", "hold"]);
+    expect(plan[1].label).toBe("Switch sides");
+    expect(plan[1].seconds).toBe(4);
+    expect(plan[0]).toMatchObject({ label: "Side 1", seconds: 30 });
+    expect(plan[2]).toMatchObject({ label: "Side 2", seconds: 30 });
+    expect(plan[3]).toMatchObject({ label: "Next stretch", seconds: 8, name: "Cat-Cow" });
+    expect(plan[4]).toMatchObject({ kind: "hold", label: "Hold", seconds: 40 });
   });
 });

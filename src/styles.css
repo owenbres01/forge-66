@@ -391,6 +391,19 @@ textarea { resize: vertical; }
   background: rgba(143, 211, 255, 0.1); color: var(--accent-2); font-family: Oxanium, sans-serif;
 }
 .scroll-list { max-height: 240px; overflow: auto; }
+.cue-line { color: var(--muted); }
+.hold-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.hold-grid label { display: flex; flex-direction: column; gap: 4px; }
+.timer-screen { align-items: center; text-align: center; }
+.timer-screen .timer-top { width: 100%; text-align: left; }
+.timer-screen h1 { margin-top: 4px; }
+.timer-screen .cue { max-width: 36ch; }
+.timer-screen .row-actions { width: 100%; }
+.timer-bar { width: 100%; }
+.progress-ring { width: min(240px, 72vw); height: min(240px, 72vw); }
+.ring-time { fill: var(--text); font-family: Oxanium, sans-serif; font-size: 22px; font-weight: 700; }
+.progress-ring[data-kind="switch"] .ring-value { stroke: var(--accent-2); }
+.progress-ring[data-kind="rest"] .ring-value { stroke: var(--mint); }
 .lock-note { color: var(--rose); }
 .preview { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .preview li { display: grid; grid-template-columns: 32px 1fr; gap: 8px; align-items: center; }
